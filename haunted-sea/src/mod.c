@@ -268,6 +268,7 @@ static void direct(u8* play, u8* link, int night, int water, int at_sea, int set
 
 /* ---- the step ---- */
 static u8* last_link;
+static char last_stage[8];
 static double settle;
 static f32 fog;
 static int fogged;
@@ -280,17 +281,25 @@ static void reset(void) {
 
 WWHD_HOOK_RETURN(WWHD_ADDR_fpcEx_Handler_025DE788, haunted_sea_step, (u32 queue)) {
     (void)queue;
+    /* once per logic step: in true 60 the executor also runs between steps, and the clock would run twice as fast */
+    static unsigned long long last_step;
+    const unsigned long long step = wwhd_logic_step();
+    if (step == last_step) return;
+    last_step = step;
     const double dt = wwhd_logic_dt();
     now += dt > 0 && dt < 0.2 ? dt : 1.0 / 30;
     u8* play = wwhd_play_get();
-    if (!play) return;
+    if (!play) {
+        last_link = 0;  /* (the next play scene is a new stage, wherever its Link lands) */
+        return;
+    }
     u8* link = (u8*)word(play, PLAY_LINK);
     const char* stage = (const char*)play + WWHD_PLAY_START_STAGE_NAME_OFFSET;
     const int title = !stage[0] || (stage[0] == 's' && stage[1] == 'e' && stage[2] == 'a' && stage[3] == '_' && stage[4] == 'T') ||
                       (stage[0] == 'N' && stage[1] == 'a' && stage[2] == 'm' && stage[3] == 'e' && !stage[4]) ||
                       (stage[0] == 'E' && stage[1] == 'N' && stage[2] == 'D' && stage[3] == 'u' && stage[4] == 'm' && stage[5] == 'i');
     if (!link || title) {
-        file_at = -1;
+        file_at = -1, last_link = 0;
         return;
     }
     if (!rng) {  /* seeded once, from the step count and where Link stands */
@@ -302,8 +311,13 @@ WWHD_HOOK_RETURN(WWHD_ADDR_fpcEx_Handler_025DE788, haunted_sea_step, (u32 queue)
         often = choice("how_often", kOften, 4, 1);
         level = choice("monsters", kLevel, 3, 0);
     }
-    if (link != last_link) {  /* a file loaded, a stage entered: start over, and no spawns until it has settled */
+    /* a file loaded, a stage entered: start over, and no spawns until it has settled. Found by Link, the stage's name, or
+     * a step with no play scene, Link or a stage (the title) between: a reload can put the new Link where the old one was */
+    int same_stage = 1;
+    for (int i = 0; i < 8 && same_stage && (i == 0 || stage[i - 1]); i++) same_stage = stage[i] == last_stage[i];
+    if (link != last_link || !same_stage) {
         last_link = link;
+        for (int i = 0; i < 8; i++) last_stage[i] = stage[i];
         reset();
         settle = now + 2;
         if (warning) hs_windpower(0), warning = 0;
