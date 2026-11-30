@@ -10,6 +10,11 @@ static u32 steps, returns;
 static f32 smooth;
 
 WWHD_HOOK(WWHD_ADDR_daPy_Execute, on_link_execute, (void* link)) {
+    /* counted in logic steps: in true 60 Link's execute can be reached more than once in one */
+    static unsigned long long last_step;
+    const unsigned long long step = wwhd_logic_step();
+    if (step == last_step) return;
+    last_step = step;
     int every = wwhd_config_int("every", 30);
     if (every < 1) every = 1;
     if (++steps % (u32)every) return;
