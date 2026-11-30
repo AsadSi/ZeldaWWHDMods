@@ -166,8 +166,9 @@ WWHD_REPLACE(0x028249B0, void, rt_matrix, (u32 a, u32 b, u32 c)) {
     if (a < 0x1000 || b < 0x1000) return;
     ps_rt_matrix_original(a, b, c);
 }
-/* dPa_control_c::removeScene, as the play scene ends: the bank goes with the stage's own */
-WWHD_HOOK(WWHD_ADDR_dPa_removeScene_025A809C, scene_removed, (void* control)) {
+/* dPa_control_c::removeScene, as the play scene ends: the bank goes with the stage's own, after it (once the game has
+ * done with the scene's emitters; clearResourceManager then deletes any emitter still on our bank before its heap goes) */
+WWHD_HOOK_RETURN(WWHD_ADDR_dPa_removeScene_025A809C, scene_removed, (void* control)) {
     (void)control;
     if (!bank_heap) return;
     ps_clear_bank(manager(), BANK);
